@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8">
+<title>ยืมอุปกรณ์ - ระบบยืม-คืนอุปกรณ์ไอที</title>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<div class="app-shell">
+  <div class="sidebar" id="sidebar"></div>
+  <div class="main">
+
+    <!-- ============ USER VIEW ============ -->
+    <div id="userView" class="hidden">
+      <div class="page-header"><h1>ยืมอุปกรณ์ไอที</h1></div>
+
+      <div class="card">
+        <h3>📝 ฟอร์มยืมอุปกรณ์</h3>
+        <div id="borrowAlert"></div>
+        <form id="borrowForm">
+          <label>เลือกอุปกรณ์ (แสดงเฉพาะที่พร้อมใช้งาน) *</label>
+          <select id="borrowEquipment" required></select>
+
+          <div class="form-row">
+            <div>
+              <label>วันที่ยืม *</label>
+              <input type="date" id="borrowDate" required>
+            </div>
+            <div>
+              <label>วันที่กำหนดคืน *</label>
+              <input type="date" id="dueDate" required>
+            </div>
+          </div>
+
+          <label>เหตุผลการยืม *</label>
+          <textarea id="reason" required placeholder="เช่น ใช้สำหรับนำเสนองานลูกค้า"></textarea>
+
+          <button type="submit" class="btn-primary" style="margin-top:14px;">ส่งคำขอยืม</button>
+        </form>
+      </div>
+
+      <div class="card">
+        <h3>📋 ประวัติการยืม-คืนของฉัน</h3>
+        <table>
+          <thead><tr><th>อุปกรณ์</th><th>วันที่ยืม</th><th>กำหนดคืน</th><th>วันที่คืนจริง</th><th>สถานะ</th></tr></thead>
+          <tbody id="myHistoryBody"></tbody>
+        </table>
+        <div id="myHistoryEmpty" class="empty-state hidden">ยังไม่มีประวัติการยืมอุปกรณ์</div>
+      </div>
+    </div>
+
+    <!-- ============ ADMIN VIEW ============ -->
+    <div id="adminView" class="hidden">
+      <div class="page-header"><h1>จัดการคำขอยืม-คืนอุปกรณ์</h1></div>
+
+      <div class="toolbar">
+        <select id="statusFilter" onchange="loadRequests()">
+          <option value="">ทุกสถานะ</option>
+          <option value="pending" selected>รออนุมัติ</option>
+          <option value="approved">อนุมัติแล้ว (ถือครองอยู่)</option>
+          <option value="overdue">เกินกำหนดคืน</option>
+          <option value="returned">คืนแล้ว</option>
+          <option value="rejected">ถูกปฏิเสธ</option>
+        </select>
+      </div>
+
+      <div class="card">
+        <table>
+          <thead>
+            <tr>
+              <th>อุปกรณ์</th><th>ผู้ยืม</th><th>แผนก</th><th>เหตุผล</th>
+              <th>วันที่ยืม</th><th>กำหนดคืน</th><th>สถานะ</th><th>จัดการ</th>
+            </tr>
+          </thead>
+          <tbody id="requestsBody"></tbody>
+        </table>
+        <div id="requestsEmpty" class="empty-state hidden">ไม่มีรายการในสถานะนี้</div>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<script src="js/api.js"></script>
+<script src="js/layout.js"></script>
+<script>
+Auth.requireLogin();
+renderSidebar('borrow.html');
+const user = Auth.getUser();
+const isAdmin = user.role === 'admin';
+
+document.getElementById(isAdmin ? 'adminView' : 'userView').classList.remove('hidden');
+
+// ---------------- USER: borrow form + history ----------------
+async function loadAvailableEquipment() {
+  const list = await Api.listEquipment({ status: 'available' });
+  const sel = document.getElementById('borrowEquipment');
+  sel.innerHTML = list.map(e => `<option value="${e.id}">${e.name} (${e.asset_code})</option>`).join('')
+    || '<option value="">-- ไม่มีอุปกรณ์ว่างในขณะนี้ --</option>';
+}
+
+async function loadMyHistory() {
+  const rows = await Api.myBorrowHistory();
+  document.getElementById('myHistoryEmpty').classList.toggle('hidden', rows.length > 0);
+  document.getElementById('myHistoryBody').innerHTML = rows.map(r => `
+    <tr>
+      <td>${r.equipment_name} <small style="color:#94a3b8">(${r.asset_code})</small></td>
+      <td>${r.borrow_date}</td>
+      <td>${r.due_date}</td>
+      <td>${r.actual_return_date || '-'}</td>
+      <td>${statusBadge(r.status)}</td>
+    </tr>
+  `).join('');
+}
+
+if (!isAdmin) {
+  const today = new Date().toISOString().slice(0, 10);
+  document.getElementById('borrowDate').value = today;
+  document.getElementById('borrowDate').min = today;
+
+  document.getElementById('borrowForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const alertBox = document.getElementById('borrowAlert');
+    alertBox.innerHTML = '';
+    try {
+      await Api.createBorrow({
+        equipment_id: Number(document.getElementById('borrowEquipment').value),
+        borrow_date: document.getElementById('borrowDate').value,
+        due_date: document.getElementById('dueDate').value,
+        reason: document.getElementById('reason').value.trim()
+      });
+      alertBox.innerHTML = `<div class="alert success">ส่งคำขอยืมสำเร็จ! กรุณารอการอนุมัติจากผู้ดูแลระบบ</div>`;
+      document.getElementById('borrowForm').reset();
+      document.getElementById('borrowDate').value = today;
+      loadAvailableEquipment();
+      loadMyHistory();
+    } catch (err) {
+      alertBox.innerHTML = `<div class="alert error">${err.message}</div>`;
+    }
+  });
+
+  loadAvailableEquipment();
+  loadMyHistory();
+}
+
+// ---------------- ADMIN: approval queue ----------------
+async function loadRequests() {
+  const status = document.getElementById('statusFilter').value;
+  const rows = await Api.listBorrowRequests(status);
+  document.getElementById('requestsEmpty').classList.toggle('hidden', rows.length > 0);
+
+  document.getElementById('requestsBody').innerHTML = rows.map(r => `
+    <tr>
+      <td>${r.equipment_name}<br><small style="color:#94a3b8">${r.asset_code}</small></td>
+      <td>${r.borrower_name}</td>
+      <td>${r.borrower_department || '-'}</td>
+      <td style="max-width:180px">${r.reason}</td>
+      <td>${r.borrow_date}</td>
+      <td>${r.due_date}</td>
+      <td>${statusBadge(r.status)}</td>
+      <td>
+        ${r.status === 'pending' ? `
+          <button class="btn-success btn-sm" onclick="approve(${r.id})">อนุมัติ</button>
+          <button class="btn-danger btn-sm" onclick="reject(${r.id})">ปฏิเสธ</button>
+        ` : '<span style="color:#94a3b8">-</span>'}
+      </td>
+    </tr>
+  `).join('');
+}
+
+async function approve(id) {
+  if (!confirm('ยืนยันการอนุมัติคำขอยืมนี้?')) return;
+  try { await Api.approveBorrow(id); loadRequests(); } catch (err) { alert(err.message); }
+}
+async function reject(id) {
+  const reason = prompt('ระบุเหตุผลการปฏิเสธ (ถ้ามี):') || '';
+  try { await Api.rejectBorrow(id, reason); loadRequests(); } catch (err) { alert(err.message); }
+}
+
+if (isAdmin) loadRequests();
+</script>
+</body>
+</html>

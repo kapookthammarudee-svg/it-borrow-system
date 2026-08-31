@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8">
+<title>รับคืนอุปกรณ์ - ระบบยืม-คืนอุปกรณ์ไอที</title>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<div class="app-shell">
+  <div class="sidebar" id="sidebar"></div>
+  <div class="main">
+    <div class="page-header"><h1>รับคืนอุปกรณ์</h1></div>
+
+    <div class="card">
+      <h3>📦 อุปกรณ์ที่ถูกยืมอยู่ / เกินกำหนดคืน</h3>
+      <table>
+        <thead>
+          <tr><th>อุปกรณ์</th><th>ผู้ยืม</th><th>วันที่ยืม</th><th>กำหนดคืน</th><th>สถานะ</th><th>จัดการ</th></tr>
+        </thead>
+        <tbody id="borrowedBody"></tbody>
+      </table>
+      <div id="emptyState" class="empty-state hidden">ไม่มีอุปกรณ์ที่ถูกยืมอยู่ในขณะนี้</div>
+    </div>
+  </div>
+</div>
+
+<!-- Modal: ฟอร์มรับคืนอุปกรณ์ -->
+<div class="modal-overlay hidden" id="modalOverlay">
+  <div class="modal">
+    <h3>บันทึกการรับคืนอุปกรณ์</h3>
+    <p id="modalEquipmentName" style="color:#64748b; font-size:14px; margin-top:-8px;"></p>
+    <div id="modalAlert"></div>
+    <form id="returnForm">
+      <input type="hidden" id="returnRequestId">
+
+      <label>วันที่คืนจริง</label>
+      <input type="date" id="actualReturnDate">
+
+      <label>สภาพอุปกรณ์ตอนรับคืน *</label>
+      <select id="returnCondition" required>
+        <option value="normal">ปกติ / สมบูรณ์</option>
+        <option value="damaged">ชำรุด (ต้องส่งซ่อม)</option>
+        <option value="lost">สูญหาย</option>
+      </select>
+
+      <label>บันทึกเพิ่มเติม (ถ้ามี)</label>
+      <textarea id="returnNote" placeholder="เช่น หน้าจอมีรอยขีดข่วนเล็กน้อย"></textarea>
+
+      <div class="modal-actions">
+        <button type="button" class="btn-outline" onclick="closeModal()">ยกเลิก</button>
+        <button type="submit" class="btn-primary">ยืนยันรับคืน</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<script src="js/api.js"></script>
+<script src="js/layout.js"></script>
+<script>
+Auth.requireAdmin();
+renderSidebar('return.html');
+
+async function loadBorrowed() {
+  const approved = await Api.listBorrowRequests('approved');
+  const overdue = await Api.listBorrowRequests('overdue');
+  const rows = [...overdue, ...approved]; // แสดง overdue ก่อน
+
+  document.getElementById('emptyState').classList.toggle('hidden', rows.length > 0);
+  document.getElementById('borrowedBody').innerHTML = rows.map(r => `
+    <tr>
+      <td>${r.equipment_name}<br><small style="color:#94a3b8">${r.asset_code}</small></td>
+      <td>${r.borrower_name}</td>
+      <td>${r.borrow_date}</td>
+      <td>${r.due_date}</td>
+      <td>${statusBadge(r.status)}</td>
+      <td><button class="btn-primary btn-sm" onclick='openReturnModal(${JSON.stringify(r)})'>รับคืน</button></td>
+    </tr>
+  `).join('');
+}
+
+function openReturnModal(request) {
+  document.getElementById('modalAlert').innerHTML = '';
+  document.getElementById('returnForm').reset();
+  document.getElementById('returnRequestId').value = request.id;
+  document.getElementById('modalEquipmentName').textContent =
+    `${request.equipment_name} — ผู้ยืม: ${request.borrower_name}`;
+  document.getElementById('actualReturnDate').value = new Date().toISOString().slice(0, 10);
+  document.getElementById('modalOverlay').classList.remove('hidden');
+}
+function closeModal() { document.getElementById('modalOverlay').classList.add('hidden'); }
+
+document.getElementById('returnForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const id = document.getElementById('returnRequestId').value;
+  try {
+    await Api.returnBorrow(id, {
+      return_condition: document.getElementById('returnCondition').value,
+      return_note: document.getElementById('returnNote').value.trim() || null,
+      actual_return_date: document.getElementById('actualReturnDate').value
+    });
+    closeModal();
+    loadBorrowed();
+  } catch (err) {
+    document.getElementById('modalAlert').innerHTML = `<div class="alert error">${err.message}</div>`;
+  }
+});
+
+loadBorrowed();
+</script>
+</body>
+</html>

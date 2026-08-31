@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8">
+<title>แดชบอร์ด - ระบบยืม-คืนอุปกรณ์ไอที</title>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<div class="app-shell">
+  <div class="sidebar" id="sidebar"></div>
+  <div class="main">
+    <div class="page-header">
+      <h1>แดชบอร์ดภาพรวมระบบ</h1>
+      <button class="btn-outline" onclick="loadDashboard()">🔄 รีเฟรช</button>
+    </div>
+
+    <div class="stat-grid" id="statGrid"></div>
+
+    <div class="card">
+      <h3>⚠️ รายการเกินกำหนดคืน (Overdue)</h3>
+      <table>
+        <thead>
+          <tr><th>อุปกรณ์</th><th>รหัสครุภัณฑ์</th><th>ผู้ยืม</th><th>กำหนดคืน</th><th>เกินมาแล้ว</th></tr>
+        </thead>
+        <tbody id="overdueBody"></tbody>
+      </table>
+      <div id="overdueEmpty" class="empty-state hidden">ไม่มีรายการเกินกำหนดคืน 🎉</div>
+    </div>
+
+    <div class="card">
+      <h3>📊 อุปกรณ์ที่ถูกยืมบ่อยที่สุด</h3>
+      <table>
+        <thead><tr><th>อุปกรณ์</th><th>รหัสครุภัณฑ์</th><th>จำนวนครั้งที่ถูกยืม</th></tr></thead>
+        <tbody id="topBody"></tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<script src="js/api.js"></script>
+<script src="js/layout.js"></script>
+<script>
+Auth.requireAdmin();
+renderSidebar('dashboard.html');
+
+async function loadDashboard() {
+  try {
+    const data = await Api.dashboard();
+    const t = data.totals;
+
+    document.getElementById('statGrid').innerHTML = `
+      <div class="stat-card"><div class="label">อุปกรณ์ทั้งหมด</div><div class="value">${t.total_equipment}</div></div>
+      <div class="stat-card"><div class="label">ผู้ใช้งานทั้งหมด</div><div class="value">${t.total_users}</div></div>
+      <div class="stat-card warning"><div class="label">รออนุมัติ</div><div class="value">${t.pending_requests}</div></div>
+      <div class="stat-card"><div class="label">ถูกยืมอยู่ขณะนี้</div><div class="value">${t.currently_borrowed}</div></div>
+      <div class="stat-card danger"><div class="label">เกินกำหนดคืน</div><div class="value">${t.overdue_count}</div></div>
+    `;
+
+    const overdueBody = document.getElementById('overdueBody');
+    if (data.overdueList.length === 0) {
+      overdueBody.innerHTML = '';
+      document.getElementById('overdueEmpty').classList.remove('hidden');
+    } else {
+      document.getElementById('overdueEmpty').classList.add('hidden');
+      overdueBody.innerHTML = data.overdueList.map(o => `
+        <tr>
+          <td>${o.equipment_name}</td>
+          <td>${o.asset_code}</td>
+          <td>${o.borrower_name}</td>
+          <td>${o.due_date}</td>
+          <td><span class="badge overdue">${o.days_overdue} วัน</span></td>
+        </tr>
+      `).join('');
+    }
+
+    document.getElementById('topBody').innerHTML = data.topBorrowedEquipment.map(e => `
+      <tr><td>${e.name}</td><td>${e.asset_code}</td><td>${e.times_borrowed}</td></tr>
+    `).join('') || '<tr><td colspan="3" class="empty-state">ยังไม่มีข้อมูล</td></tr>';
+
+  } catch (err) {
+    alert(err.message);
+  }
+}
+
+loadDashboard();
+</script>
+</body>
+</html>

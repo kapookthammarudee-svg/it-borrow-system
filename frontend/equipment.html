@@ -1,0 +1,216 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8">
+<title>รายการอุปกรณ์ - ระบบยืม-คืนอุปกรณ์ไอที</title>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<div class="app-shell">
+  <div class="sidebar" id="sidebar"></div>
+  <div class="main">
+    <div class="page-header">
+      <h1>รายการอุปกรณ์ไอที</h1>
+      <button class="btn-primary hidden" id="addBtn" onclick="openModal()">+ เพิ่มอุปกรณ์</button>
+    </div>
+
+    <div class="card">
+      <div class="toolbar">
+        <input type="text" id="searchInput" placeholder="ค้นหาชื่อ / รหัสครุภัณฑ์ / Serial Number">
+        <select id="categoryFilter"><option value="">ทุกหมวดหมู่</option></select>
+        <select id="statusFilter">
+          <option value="">ทุกสถานะ</option>
+          <option value="available">พร้อมใช้งาน</option>
+          <option value="borrowed">ถูกยืม</option>
+          <option value="maintenance">ส่งซ่อม</option>
+          <option value="retired">ปลดระวาง</option>
+        </select>
+        <button class="btn-outline" onclick="loadEquipment()">ค้นหา</button>
+      </div>
+
+      <table>
+        <thead>
+          <tr>
+            <th>ชื่ออุปกรณ์</th><th>หมวดหมู่</th><th>รหัสครุภัณฑ์</th><th>Serial Number</th>
+            <th>สถานะ</th><th id="actionsHead" class="hidden">จัดการ</th>
+          </tr>
+        </thead>
+        <tbody id="equipmentBody"></tbody>
+      </table>
+      <div id="emptyState" class="empty-state hidden">ไม่พบอุปกรณ์ที่ตรงกับเงื่อนไข</div>
+    </div>
+  </div>
+</div>
+
+<!-- Modal: เพิ่ม/แก้ไขอุปกรณ์ (admin เท่านั้น) -->
+<div class="modal-overlay hidden" id="modalOverlay">
+  <div class="modal">
+    <h3 id="modalTitle">เพิ่มอุปกรณ์ใหม่</h3>
+    <div id="modalAlert"></div>
+    <form id="equipmentForm">
+      <input type="hidden" id="eqId">
+      <label>ชื่ออุปกรณ์ *</label>
+      <input type="text" id="eqName" required>
+
+      <label>หมวดหมู่ *</label>
+      <select id="eqCategory" required></select>
+
+      <div class="form-row">
+        <div>
+          <label>รหัสครุภัณฑ์ (Asset Code) *</label>
+          <input type="text" id="eqAssetCode" required>
+        </div>
+        <div>
+          <label>Serial Number</label>
+          <input type="text" id="eqSerial">
+        </div>
+      </div>
+
+      <div class="form-row">
+        <div>
+          <label>ยี่ห้อ</label>
+          <input type="text" id="eqBrand">
+        </div>
+        <div>
+          <label>รุ่น</label>
+          <input type="text" id="eqModel">
+        </div>
+      </div>
+
+      <label>สถานที่จัดเก็บ</label>
+      <input type="text" id="eqLocation">
+
+      <div id="statusFieldWrap" class="hidden">
+        <label>สถานะ</label>
+        <select id="eqStatus">
+          <option value="available">พร้อมใช้งาน</option>
+          <option value="borrowed">ถูกยืม</option>
+          <option value="maintenance">ส่งซ่อม</option>
+          <option value="retired">ปลดระวาง</option>
+        </select>
+      </div>
+
+      <label>หมายเหตุ / สภาพอุปกรณ์</label>
+      <textarea id="eqNote"></textarea>
+
+      <div class="modal-actions">
+        <button type="button" class="btn-outline" onclick="closeModal()">ยกเลิก</button>
+        <button type="submit" class="btn-primary">บันทึก</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<script src="js/api.js"></script>
+<script src="js/layout.js"></script>
+<script>
+Auth.requireLogin();
+renderSidebar('equipment.html');
+const isAdmin = Auth.getUser().role === 'admin';
+if (isAdmin) {
+  document.getElementById('addBtn').classList.remove('hidden');
+  document.getElementById('actionsHead').classList.remove('hidden');
+}
+
+let categories = [];
+
+async function loadCategories() {
+  categories = await Api.listCategories();
+  const filterSel = document.getElementById('categoryFilter');
+  const formSel = document.getElementById('eqCategory');
+  categories.forEach(c => {
+    filterSel.insertAdjacentHTML('beforeend', `<option value="${c.id}">${c.name}</option>`);
+    formSel.insertAdjacentHTML('beforeend', `<option value="${c.id}">${c.name}</option>`);
+  });
+}
+
+async function loadEquipment() {
+  const params = {};
+  const search = document.getElementById('searchInput').value.trim();
+  const category_id = document.getElementById('categoryFilter').value;
+  const status = document.getElementById('statusFilter').value;
+  if (search) params.search = search;
+  if (category_id) params.category_id = category_id;
+  if (status) params.status = status;
+
+  const list = await Api.listEquipment(params);
+  const body = document.getElementById('equipmentBody');
+  document.getElementById('emptyState').classList.toggle('hidden', list.length > 0);
+
+  body.innerHTML = list.map(e => `
+    <tr>
+      <td>${e.name}${e.brand ? `<br><small style="color:#94a3b8">${e.brand} ${e.model || ''}</small>` : ''}</td>
+      <td>${e.category_name || '-'}</td>
+      <td>${e.asset_code}</td>
+      <td>${e.serial_number || '-'}</td>
+      <td>${statusBadge(e.status)}</td>
+      ${isAdmin ? `
+        <td>
+          <button class="btn-outline btn-sm" onclick='openModal(${JSON.stringify(e)})'>แก้ไข</button>
+          <button class="btn-danger btn-sm" onclick="deleteEquipment(${e.id})">ลบ</button>
+        </td>` : ''}
+    </tr>
+  `).join('');
+}
+
+function openModal(equipment) {
+  document.getElementById('modalAlert').innerHTML = '';
+  document.getElementById('equipmentForm').reset();
+  document.getElementById('statusFieldWrap').classList.toggle('hidden', !equipment);
+  document.getElementById('modalTitle').textContent = equipment ? 'แก้ไขอุปกรณ์' : 'เพิ่มอุปกรณ์ใหม่';
+
+  document.getElementById('eqId').value = equipment ? equipment.id : '';
+  document.getElementById('eqName').value = equipment ? equipment.name : '';
+  document.getElementById('eqCategory').value = equipment ? equipment.category_id : '';
+  document.getElementById('eqAssetCode').value = equipment ? equipment.asset_code : '';
+  document.getElementById('eqSerial').value = equipment ? (equipment.serial_number || '') : '';
+  document.getElementById('eqBrand').value = equipment ? (equipment.brand || '') : '';
+  document.getElementById('eqModel').value = equipment ? (equipment.model || '') : '';
+  document.getElementById('eqLocation').value = equipment ? (equipment.location || '') : '';
+  document.getElementById('eqStatus').value = equipment ? equipment.status : 'available';
+  document.getElementById('eqNote').value = equipment ? (equipment.condition_note || '') : '';
+
+  document.getElementById('modalOverlay').classList.remove('hidden');
+}
+function closeModal() { document.getElementById('modalOverlay').classList.add('hidden'); }
+
+document.getElementById('equipmentForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const id = document.getElementById('eqId').value;
+  const payload = {
+    name: document.getElementById('eqName').value.trim(),
+    category_id: Number(document.getElementById('eqCategory').value),
+    asset_code: document.getElementById('eqAssetCode').value.trim(),
+    serial_number: document.getElementById('eqSerial').value.trim() || null,
+    brand: document.getElementById('eqBrand').value.trim() || null,
+    model: document.getElementById('eqModel').value.trim() || null,
+    location: document.getElementById('eqLocation').value.trim() || null,
+    condition_note: document.getElementById('eqNote').value.trim() || null,
+  };
+  if (id) payload.status = document.getElementById('eqStatus').value;
+
+  try {
+    if (id) await Api.updateEquipment(id, payload);
+    else await Api.createEquipment(payload);
+    closeModal();
+    loadEquipment();
+  } catch (err) {
+    document.getElementById('modalAlert').innerHTML = `<div class="alert error">${err.message}</div>`;
+  }
+});
+
+async function deleteEquipment(id) {
+  if (!confirm('ยืนยันการลบ/ปลดระวางอุปกรณ์นี้?')) return;
+  try {
+    await Api.deleteEquipment(id);
+    loadEquipment();
+  } catch (err) { alert(err.message); }
+}
+
+(async function init() {
+  await loadCategories();
+  await loadEquipment();
+})();
+</script>
+</body>
+</html>

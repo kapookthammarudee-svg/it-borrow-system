@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8">
+<title>เข้าสู่ระบบ - ระบบยืม-คืนอุปกรณ์ไอที</title>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <div class="login-wrap">
+    <div class="login-box">
+      <h1>🖥️ ระบบยืม-คืนอุปกรณ์ไอที</h1>
+      <p class="sub">IT Equipment Borrowing System</p>
+
+      <div id="alertBox"></div>
+
+      <form id="loginForm">
+        <label>ชื่อผู้ใช้ (Username)</label>
+        <input type="text" id="username" required placeholder="เช่น admin">
+
+        <label>รหัสผ่าน (Password)</label>
+        <input type="password" id="password" required placeholder="••••••••">
+
+        <button type="submit" class="btn-primary">เข้าสู่ระบบ</button>
+      </form>
+
+      <p class="hint">
+        Demo: admin / password123 (ผู้ดูแลระบบ)<br>
+        Demo: somchai / password123 (ผู้ใช้ทั่วไป)
+      </p>
+    </div>
+  </div>
+
+<script src="js/api.js"></script>
+<script>
+document.getElementById('loginForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const alertBox = document.getElementById('alertBox');
+  alertBox.innerHTML = '';
+  try {
+    const username = document.getElementById('username').value.trim();
+    const password = document.getElementById('password').value;
+    const { token, user } = await Api.login(username, password);
+    Auth.setSession(token, user);
+    window.location.href = user.role === 'admin' ? 'dashboard.html' : 'borrow.html';
+  } catch (err) {
+    alertBox.innerHTML = `<div class="alert error">${err.message}</div>`;
+  }
+});
+
+// ถ้าล็อกอินอยู่แล้ว ให้ไปหน้าเหมาะสมทันที
+if (Auth.getToken()) {
+  const u = Auth.getUser();
+  window.location.href = (u && u.role === 'admin') ? 'dashboard.html' : 'borrow.html';
+}
+</script>
+</body>
+</html>
