@@ -30,5 +30,23 @@ function requireRole(...allowedRoles) {
     next();
   };
 }
+// API สมัครสมาชิกพนักงานใหม่
+router.post('/register', (req, res) => {
+  const { username, password, full_name } = req.body;
 
-module.exports = { authenticate, requireRole, JWT_SECRET };
+  if (!username || !password || !full_name) {
+    return res.status(400).json({ error: 'กรุณากรอกข้อมูลให้ครบถ้วน' });
+  }
+
+  const stmt = db.prepare('INSERT INTO users (username, password, full_name, role) VALUES (?, ?, ?, ?)');
+  stmt.run(username, password, full_name, 'user', function(err) {
+    if (err) {
+      if (err.message.includes('UNIQUE')) {
+        return res.status(400).json({ error: 'Username นี้ถูกใช้งานแล้ว' });
+      }
+      return res.status(500).json({ error: 'เกิดข้อผิดพลาดในการสมัครสมาชิก' });
+    }
+    res.json({ message: 'สมัครสมาชิกสำเร็จ' });
+  });
+});
+module.exports = { authenticate, requireRole, JWT_SECRET, router };

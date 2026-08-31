@@ -1,57 +1,154 @@
 <!DOCTYPE html>
 <html lang="th">
 <head>
-<meta charset="UTF-8">
-<title>เข้าสู่ระบบ - ระบบยืม-คืนอุปกรณ์ไอที</title>
-<link rel="stylesheet" href="css/style.css">
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>เข้าสู่ระบบ / สมัครสมาชิก - ระบบยืม-คืนอุปกรณ์ IT</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Kanit', 'Prompt', sans-serif; }
+    body { background: #f1f5f9; display: flex; justify-content: center; align-items: center; min-height: 100vh; padding: 20px; }
+    .card { background: #ffffff; padding: 32px; border-radius: 16px; box-shadow: 0 10px 25px rgba(0,0,0,0.08); width: 100%; max-width: 400px; }
+    h2 { text-align: center; margin-bottom: 24px; color: #1e293b; font-size: 1.4rem; font-weight: 600; }
+    .form-group { margin-bottom: 16px; }
+    label { display: block; margin-bottom: 6px; font-weight: 500; color: #475569; font-size: 14px; }
+    input { width: 100%; padding: 12px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 14px; outline: none; transition: border-color 0.2s; }
+    input:focus { border-color: #2563eb; }
+    button { width: 100%; padding: 12px; background: #2563eb; color: white; border: none; border-radius: 8px; font-size: 15px; font-weight: 600; cursor: pointer; transition: background 0.2s; margin-top: 8px; }
+    button:hover { background: #1d4ed8; }
+    .toggle-text { text-align: center; margin-top: 20px; font-size: 14px; color: #64748b; }
+    .toggle-text a { color: #2563eb; text-decoration: none; font-weight: 600; cursor: pointer; }
+    .toggle-text a:hover { text-decoration: underline; }
+    .alert { padding: 12px; border-radius: 8px; margin-bottom: 16px; font-size: 14px; display: none; text-align: center; }
+    .alert-error { background: #fef2f2; color: #dc2626; border: 1px solid #fecaca; }
+    .alert-success { background: #f0fdf4; color: #16a34a; border: 1px solid #bbf7d0; }
+  </style>
 </head>
 <body>
-  <div class="login-wrap">
-    <div class="login-box">
-      <h1>🖥️ ระบบยืม-คืนอุปกรณ์ไอที</h1>
-      <p class="sub">IT Equipment Borrowing System</p>
 
-      <div id="alertBox"></div>
+  <div class="card">
+    <!-- กล่องแจ้งเตือน (Error / Success) -->
+    <div id="alert-msg" class="alert"></div>
 
-      <form id="loginForm">
-        <label>ชื่อผู้ใช้ (Username)</label>
-        <input type="text" id="username" required placeholder="เช่น admin">
-
-        <label>รหัสผ่าน (Password)</label>
-        <input type="password" id="password" required placeholder="••••••••">
-
-        <button type="submit" class="btn-primary">เข้าสู่ระบบ</button>
+    <!-- ฟอร์มเข้าสู่ระบบ -->
+    <div id="login-box">
+      <h2>เข้าสู่ระบบ IT Borrow</h2>
+      <form id="login-form">
+        <div class="form-group">
+          <label>Username</label>
+          <input type="text" id="login-username" placeholder="กรอก Username" required>
+        </div>
+        <div class="form-group">
+          <label>Password</label>
+          <input type="password" id="login-password" placeholder="กรอก Password" required>
+        </div>
+        <button type="submit">เข้าสู่ระบบ</button>
       </form>
+      <div class="toggle-text">
+        ยังไม่มีบัญชีใช่ไหม? <a onclick="switchTab('register')">สมัครสมาชิกพนักงาน</a>
+      </div>
+    </div>
 
-      <p class="hint">
-        Demo: admin / password123 (ผู้ดูแลระบบ)<br>
-        Demo: somchai / password123 (ผู้ใช้ทั่วไป)
-      </p>
+    <!-- ฟอร์มสมัครสมาชิก -->
+    <div id="register-box" style="display: none;">
+      <h2>สมัครสมาชิกพนักงาน</h2>
+      <form id="register-form">
+        <div class="form-group">
+          <label>ชื่อ-นามสกุล</label>
+          <input type="text" id="reg-fullname" placeholder="เช่น สมชาย ใจดี" required>
+        </div>
+        <div class="form-group">
+          <label>Username</label>
+          <input type="text" id="reg-username" placeholder="ตั้ง Username" required>
+        </div>
+        <div class="form-group">
+          <label>Password</label>
+          <input type="password" id="reg-password" placeholder="ตั้ง รหัสผ่าน" required>
+        </div>
+        <button type="submit">ลงทะเบียน</button>
+      </form>
+      <div class="toggle-text">
+        มีบัญชีผู้ใช้แล้ว? <a onclick="switchTab('login')">เข้าสู่ระบบ</a>
+      </div>
     </div>
   </div>
 
-<script src="js/api.js"></script>
-<script>
-document.getElementById('loginForm').addEventListener('submit', async (e) => {
-  e.preventDefault();
-  const alertBox = document.getElementById('alertBox');
-  alertBox.innerHTML = '';
-  try {
-    const username = document.getElementById('username').value.trim();
-    const password = document.getElementById('password').value;
-    const { token, user } = await Api.login(username, password);
-    Auth.setSession(token, user);
-    window.location.href = user.role === 'admin' ? 'dashboard.html' : 'borrow.html';
-  } catch (err) {
-    alertBox.innerHTML = `<div class="alert error">${err.message}</div>`;
-  }
-});
+  <script>
+    const API_BASE = 'http://localhost:3000/api'; // เมื่อนำขึ้น Server ให้เปลี่ยน URL ตรงนี้
 
-// ถ้าล็อกอินอยู่แล้ว ให้ไปหน้าเหมาะสมทันที
-if (Auth.getToken()) {
-  const u = Auth.getUser();
-  window.location.href = (u && u.role === 'admin') ? 'dashboard.html' : 'borrow.html';
-}
-</script>
+    function switchTab(tab) {
+      hideAlert();
+      if (tab === 'register') {
+        document.getElementById('login-box').style.display = 'none';
+        document.getElementById('register-box').style.display = 'block';
+      } else {
+        document.getElementById('register-box').style.display = 'none';
+        document.getElementById('login-box').style.display = 'block';
+      }
+    }
+
+    function showAlert(msg, isSuccess = false) {
+      const alert = document.getElementById('alert-msg');
+      alert.innerText = msg;
+      alert.className = `alert ${isSuccess ? 'alert-success' : 'alert-error'}`;
+      alert.style.display = 'block';
+    }
+
+    function hideAlert() {
+      document.getElementById('alert-msg').style.display = 'none';
+    }
+
+    // 1. ส่งข้อมูลเข้าสู่ระบบ (Login)
+    document.getElementById('login-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      hideAlert();
+      const username = document.getElementById('login-username').value;
+      const password = document.getElementById('login-password').value;
+
+      try {
+        const res = await fetch(`${API_BASE}/auth/login`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ username, password })
+        });
+        const data = await res.json();
+
+        if (!res.ok) throw new Error(data.error || 'เข้าสู่ระบบไม่สำเร็จ');
+
+        localStorage.setItem('token', data.token);
+        localStorage.setItem('user', JSON.stringify(data.user));
+        showAlert('เข้าสู่ระบบสำเร็จ! กำลังนำคุณไปหน้าหลัก...', true);
+        setTimeout(() => {
+          window.location.href = 'equipment.html';
+        }, 1000);
+      } catch (err) {
+        showAlert(err.message);
+      }
+    });
+
+    // 2. ส่งข้อมูลสมัครสมาชิก (Register)
+    document.getElementById('register-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      hideAlert();
+      const full_name = document.getElementById('reg-fullname').value;
+      const username = document.getElementById('reg-username').value;
+      const password = document.getElementById('reg-password').value;
+
+      try {
+        const res = await fetch(`${API_BASE}/auth/register`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ full_name, username, password })
+        });
+        const data = await res.json();
+
+        if (!res.ok) throw new Error(data.error || 'สมัครสมาชิกไม่สำเร็จ');
+
+        showAlert('สมัครสมาชิกสำเร็จ! กรุณาเข้าสู่ระบบ', true);
+        setTimeout(() => switchTab('login'), 1500);
+      } catch (err) {
+        showAlert(err.message);
+      }
+    });
+  </script>
 </body>
 </html>
